@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OWM Agent Orchestration — Knowledge Graph</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;0,9..40,800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0B1120;--panel:#111827;--card:#1A2542;--surface:#1E2D4A;--border:#263354;--border-h:#334870;--t1:#F1F5F9;--t2:#94A3B8;--t3:#64748B;--t4:#475569;--gold:#C9963B;--gold-bg:rgba(201,150,59,.08);--blue:#2E6DB4;--red:#C0392B;--green:#059669}
+body{background:var(--bg);color:var(--t1);font-family:'DM Sans',system-ui,sans-serif;overflow:hidden;height:100vh;display:flex}
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:#334155;border-radius:2px}
+
+/* PANEL */
+#panel{width:264px;min-width:264px;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;height:100vh}
+.p-head{padding:14px 16px 10px;border-bottom:1px solid var(--border);flex-shrink:0}
+.p-head .brand{font-size:9px;font-weight:700;letter-spacing:.15em;color:var(--gold)}
+.p-head .title{font-size:15px;font-weight:800;color:var(--t1);margin-top:1px;letter-spacing:-.01em}
+.p-head .meta{font-size:10px;color:var(--t3);margin-top:1px}
+#ps{flex:1;overflow-y:auto;padding:10px 12px 24px}
+
+.search{width:100%;padding:7px 10px;border-radius:5px;border:1px solid var(--border);background:var(--bg);color:var(--t1);font-size:11px;font-family:'DM Sans';outline:none;margin-bottom:10px;transition:.15s}
+.search:focus{border-color:var(--blue)}.search::placeholder{color:var(--t4)}
+
+.lbl{font-size:8px;font-weight:700;letter-spacing:.12em;color:var(--t3);text-transform:uppercase;margin-bottom:5px;margin-top:12px}
+
+/* Connections toggle */
+.conn-toggle{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:6px;background:var(--bg);border:1px solid var(--border);cursor:pointer;user-select:none;margin-bottom:2px;transition:.12s;font-size:11px;font-weight:600;color:var(--t2)}
+.conn-toggle:hover{border-color:var(--border-h);background:var(--surface)}
+.conn-toggle .conn-icon{font-size:14px;color:var(--blue)}
+.conn-toggle .f-chev{margin-left:auto}
+.conn-body{max-height:0;overflow:hidden;transition:max-height .25s ease}
+.conn-body.open{max-height:200px}
+
+/* Edge + orchestration toggles */
+.e-row{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:5px;cursor:pointer;transition:.12s;font-size:10px;color:var(--t2);margin-bottom:1px}
+.e-row:hover{background:rgba(255,255,255,.02)}
+.e-swatch{width:20px;height:3px;border-radius:2px;flex-shrink:0}
+.e-tog{width:24px;height:13px;border-radius:7px;background:var(--t4);position:relative;transition:.15s;flex-shrink:0;margin-left:auto}
+.e-row.on .e-tog{background:var(--blue)}
+.e-tog::after{content:'';position:absolute;width:9px;height:9px;border-radius:50%;background:#fff;top:2px;left:2px;transition:.15s}
+.e-row.on .e-tog::after{left:13px}
+
+.sep{border:none;height:1px;background:var(--border);margin:10px 0}
+
+/* Filter accordion */
+.f-sec{margin-bottom:1px}
+.f-head{display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:5px;cursor:pointer;user-select:none}
+.f-head:hover{background:rgba(255,255,255,.015)}
+.f-title{font-size:9px;font-weight:700;letter-spacing:.06em;color:var(--t2);text-transform:uppercase;flex:1}
+.f-badge{font-size:9px;font-weight:600;font-family:'JetBrains Mono';padding:1px 5px;border-radius:6px;background:rgba(46,109,180,.1);color:var(--blue)}
+.f-badge.warn{background:rgba(192,57,43,.1);color:var(--red)}
+.f-chev{font-size:8px;color:var(--t4);transition:transform .2s;line-height:1}
+.f-body{max-height:0;overflow:hidden;transition:max-height .25s ease}
+.f-body.open{max-height:500px}
+.f-inner{padding:3px 4px 8px}
+.f-acts{display:flex;gap:8px;margin-bottom:4px}
+.f-act{font-size:9px;color:var(--t4);cursor:pointer;border:none;background:none;font-family:'DM Sans';padding:0;text-decoration:underline;text-underline-offset:2px}
+.f-act:hover{color:var(--t1)}
+
+.pills{display:flex;flex-wrap:wrap;gap:3px}
+.pill{padding:2px 8px;border-radius:10px;font-size:10px;cursor:pointer;border:1.5px solid transparent;background:var(--bg);color:var(--t4);font-family:'DM Sans';white-space:nowrap;transition:.12s;font-weight:500}
+.pill.on{font-weight:600;opacity:1}
+.pill:not(.on){opacity:.28}
+.pill:hover{opacity:.65}
+
+/* Anchor info */
+.anchor-info{padding:6px 10px;border-radius:6px;background:rgba(201,150,59,.08);border:1px solid rgba(201,150,59,.2);font-size:10px;color:var(--gold);margin-top:8px;display:none}
+.anchor-info.show{display:flex;align-items:center;gap:6px}
+.anchor-info .a-name{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.anchor-info .a-clear{cursor:pointer;font-weight:700;opacity:.6}
+.anchor-info .a-clear:hover{opacity:1}
+
+/* GRAPH */
+#ga{flex:1;position:relative;overflow:hidden}
+#ga svg{display:block}
+
+/* Insight strip */
+#ins-header{position:absolute;top:10px;left:10px;z-index:5;pointer-events:none}
+.ins-title{font-size:9px;font-weight:700;letter-spacing:.12em;color:var(--t3);text-transform:uppercase;margin-bottom:6px;padding-left:2px}
+#ins-strip{position:absolute;top:28px;left:10px;right:10px;display:flex;gap:6px;z-index:5;pointer-events:none}
+.ins{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:14px 18px;pointer-events:auto;cursor:pointer;transition:.15s;flex:1;min-width:0}
+.ins:hover{border-color:var(--border-h);background:var(--surface)}
+.ins.active{border-color:var(--gold);background:var(--gold-bg)}
+.ins-num{font-size:36px;font-weight:800;color:var(--t1);letter-spacing:-.04em;line-height:1}
+.ins-label{font-size:13px;color:var(--t2);margin-top:4px;font-weight:300;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ins-sub{font-size:9px;color:var(--gold);margin-top:3px;font-weight:500;max-height:0;overflow:hidden;transition:.15s}
+.ins:hover .ins-sub,.ins.active .ins-sub{max-height:30px}
+
+/* Legend strip — below insights */
+#legend{position:absolute;top:120px;left:10px;z-index:4;background:linear-gradient(135deg,rgba(17,24,39,.95) 0%,rgba(15,23,42,.92) 100%);backdrop-filter:blur(12px);border:1px solid rgba(51,72,112,.5);border-radius:7px;padding:5px 10px;display:flex;gap:3px;flex-wrap:wrap;box-shadow:0 4px 16px rgba(0,0,0,.3)}
+.lg{font-size:9px;color:var(--t3);display:flex;align-items:center;gap:4px;white-space:nowrap;padding:3px 8px;border-radius:10px;cursor:pointer;transition:.12s;border:1px solid transparent;user-select:none}
+.lg:hover{background:rgba(255,255,255,.04)}
+.lg.active{border-color:var(--gold);background:rgba(201,150,59,.08);color:var(--t1)}
+.lg.off{opacity:.25}
+
+/* Tooltip — enhanced */
+#tt{position:absolute;top:130px;right:12px;background:linear-gradient(135deg,#1A2542 0%,#1E2D4A 100%);border:1px solid var(--border-h);border-radius:10px;padding:16px 20px;width:288px;pointer-events:none;opacity:0;transition:opacity .12s;box-shadow:0 12px 48px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.03);z-index:20}
+#tt.show{opacity:1}
+.tt-fn{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.tt-nm{font-size:17px;font-weight:800;color:#fff;margin-top:4px;line-height:1.2;letter-spacing:-.01em}
+.tt-id{font-size:11px;font-family:'JetBrains Mono';font-weight:500;margin-top:3px}
+.tt-sep{height:1px;background:var(--border-h);margin:10px 0}
+.tt-row{display:flex;justify-content:space-between;padding:4px 0;font-size:11px;border-bottom:1px solid rgba(38,51,84,.5)}
+.tt-row:last-child{border:none}
+.tt-row .k{color:var(--t3);font-weight:400}.tt-row .v{color:#fff;font-weight:600;text-align:right;max-width:150px}
+
+/* Detail — enhanced */
+#detail{position:absolute;top:130px;right:12px;bottom:12px;width:296px;background:linear-gradient(135deg,#1A2542 0%,#1E2D4A 100%);border:1px solid var(--border-h);border-radius:10px;padding:18px 20px;box-shadow:0 12px 48px rgba(0,0,0,.6);overflow-y:auto;display:none;z-index:25}
+#detail.show{display:block}
+.close-btn{position:absolute;top:12px;right:14px;background:var(--bg);border:1px solid var(--border);color:var(--t2);border-radius:4px;padding:3px 9px;font-size:10px;cursor:pointer;font-family:'DM Sans'}
+.det-fn{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.det-nm{font-size:18px;font-weight:800;color:#fff;margin-top:4px;line-height:1.2;letter-spacing:-.01em}
+.det-id{font-size:11px;font-family:'JetBrains Mono';font-weight:500;margin-top:3px}
+.orch-sec{margin-top:14px;padding-top:12px;border-top:1px solid var(--border-h)}
+.orch-title{font-size:9px;font-weight:700;letter-spacing:.08em;color:#a855f7;text-transform:uppercase;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.orch-title::before{content:"";display:inline-block;width:8px;height:2px;background:#a855f7;border-radius:1px}
+.orch-item{padding:10px 12px;border-radius:6px;background:rgba(168,85,247,.04);border:1px solid rgba(168,85,247,.1);margin-bottom:6px;transition:.12s;cursor:default}
+.orch-item:hover{border-color:rgba(168,85,247,.25);background:rgba(168,85,247,.08)}
+.orch-name{font-size:11px;font-weight:600;color:var(--t1)}
+.orch-meta{font-size:9px;color:var(--t3);margin-top:2px}
+.orch-value{font-size:10px;color:var(--t2);margin-top:5px;line-height:1.4;font-weight:400}
+.orch-impact{font-size:9px;color:#a855f7;margin-top:4px;font-weight:600;letter-spacing:.02em}
+.orch-type{display:inline-block;font-size:7.5px;font-weight:700;padding:2px 6px;border-radius:3px;margin-right:5px;text-transform:uppercase;letter-spacing:.04em;vertical-align:middle}
+.orch-type.pipeline{background:rgba(96,165,250,.12);color:#60a5fa}
+.orch-type.reuse{background:rgba(201,150,59,.12);color:#C9963B}
+.orch-type.coord{background:rgba(168,85,247,.12);color:#a855f7}
+.orch-type.govern{background:rgba(239,68,68,.1);color:#ef4444}
+.orch-type.hitl{background:rgba(251,191,36,.1);color:#fbbf24}
+.orch-empty{font-size:10px;color:var(--t4);font-style:italic;padding:6px 0}
+
+/* Stats */
+#stats{position:absolute;bottom:12px;left:12px;display:flex;gap:1px;background:var(--border);border-radius:7px;overflow:hidden;border:1px solid var(--border);z-index:5}
+.st{padding:7px 14px;background:var(--card);text-align:center}
+.st-n{font-size:15px;font-weight:800;color:var(--t1)}
+.st-l{font-size:7px;font-weight:700;color:var(--t4);letter-spacing:.08em;text-transform:uppercase;margin-top:1px}
+
+#help{position:absolute;bottom:12px;right:12px;font-size:9px;color:var(--t4);z-index:5;background:var(--card);border:1px solid var(--border);border-radius:6px;padding:5px 10px}
+</style>
+</head>
+<body>
+
+<div id="panel">
+  <div class="p-head">
+    <div class="brand">OPTIMIZE WEALTH MANAGEMENT</div>
+    <div class="title">Agent Knowledge Graph</div>
+    <div class="meta" id="meta">53 agents · 21 use cases</div>
+  </div>
+  <div id="ps">
+    <input class="search" id="search" type="text" placeholder="Search agents, IDs, use cases…">
+
+    <div class="conn-toggle" id="conn-toggle">
+      <span class="conn-icon">⟁</span><span>Connections</span>
+      <span class="f-chev" id="conn-chev">▾</span>
+    </div>
+    <div class="conn-body" id="conn-body">
+      <div id="edges"></div>
+    </div>
+
+    <div class="sep"></div>
+    <div id="filters"></div>
+
+    <div class="anchor-info" id="anchor-info">
+      <span>📌</span><span class="a-name" id="anchor-name"></span><span class="a-clear" id="anchor-clear">✕</span>
+    </div>
+  </div>
+</div>
+
+<div id="ga">
+  <div id="ins-header"><div class="ins-title">Highlights</div></div>
+  <div id="ins-strip"></div>
+  <div id="legend"></div>
+  <svg id="svg"></svg>
+  <div id="tt"></div>
+  <div id="detail"></div>
+  <div id="stats"></div>
+  <div id="help">Drag to move · Scroll to zoom · Hover for details · Click for spec · Double-click to anchor</div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+// DATA
+// ═══════════════════════════════════════════
+const AG=[
+{fn:"Operations",uc:"OPS-01",id:"OPS-01-A01",nm:"KYC Workflow Orchestrator",rl:"Orchestrator",au:"Fully Auto",cp:"Workflow Orchestration",re:3,tr:"Event-Driven",md:"Rules",pv:"HubSpot Workflows",hl:"No",se:"Internal",co:.02,sh:null,od:"OPS-01-A02,OPS-01-A03,OPS-01-A04,OPS-01-A05,OPS-01-A06,OPS-01-A07,OPS-01-A08",is:"sys-hubspot"},
+{fn:"Operations",uc:"OPS-01",id:"OPS-01-A02",nm:"Document OCR Extractor",rl:"Worker",au:"Semi-Auto",cp:"Document Extraction",re:5,tr:"Agent-Called",md:"Hybrid",pv:"Azure DI + Claude",hl:"Yes",se:"PII+Regulated",co:.10,sh:"COMP-04-A02,COMP-05-A01",od:"OPS-01-A03",is:"sys-dropbox"},
+{fn:"Operations",uc:"OPS-01",id:"OPS-01-A03",nm:"KYC Field Validator",rl:"Validator",au:"Fully Auto",cp:"Rule-Based Validation",re:4,tr:"Agent-Called",md:"Rules",pv:"Rule Engine",hl:"No",se:"PII",co:.01,sh:"INV-08-A01",od:"OPS-01-A04,OPS-01-A05",is:"OPS-01-A02"},
+{fn:"Operations",uc:"OPS-01",id:"OPS-01-A04",nm:"Sanctions Screening",rl:"Worker",au:"Fully Auto",cp:"Screening / Filtering",re:5,tr:"Agent-Called",md:"ML",pv:"ComplyAdvantage",hl:"Yes",se:"Regulated",co:.25,sh:"COMP-06-A01",od:"OPS-01-A06",is:"OPS-01-A03"},
+{fn:"Operations",uc:"OPS-01",id:"OPS-01-A05",nm:"PEP/Adverse Media Checker",rl:"Worker",au:"Fully Auto",cp:"Entity Resolution",re:4,tr:"Agent-Called",md:"Hybrid",pv:"CanCheck + NLP",hl:"Yes",se:"Regulated",co:.15,sh:"COMP-06-A01",od:"OPS-01-A06",is:"OPS-01-A03"},
+{fn:"Operations",uc:"OPS-01",id:"OPS-01-A06",nm:"Risk Aggregator",rl:"Orchestrator",au:"Semi-Auto",cp:"Workflow Orchestration",re:3,tr:"Agent-Called",md:"Rules",pv:"Decision Matrix",hl:"No",se:"Regulated",co:.01,sh:null,od:"OPS-01-A08",is:"OPS-01-A04"},
+{fn:"Operations",uc:"OPS-01",id:"OPS-01-A07",nm:"Source of Funds Analyzer",rl:"Worker",au:"Semi-Auto",cp:"Text Classification",re:3,tr:"Agent-Called",md:"LLM",pv:"Claude Sonnet 4",hl:"Yes",se:"PII+Regulated",co:.08,sh:null,od:"OPS-01-A06",is:"sys-dropbox"},
+{fn:"Operations",uc:"OPS-01",id:"OPS-01-A08",nm:"KYC Completion Reporter",rl:"Worker",au:"Fully Auto",cp:"Report Generation",re:3,tr:"Agent-Called",md:"LLM",pv:"Claude Haiku 4",hl:"No",se:"PII",co:.03,sh:null,od:"sys-hubspot",is:"OPS-01-A06"},
+{fn:"Compliance",uc:"COMP-04",id:"COMP-04-A01",nm:"ID Verification Orchestrator",rl:"Orchestrator",au:"Fully Auto",cp:"Workflow Orchestration",re:2,tr:"Event-Driven",md:"Rules",pv:"HubSpot Workflows",hl:"No",se:"Internal",co:.02,sh:null,od:"COMP-04-A02,COMP-04-A03",is:"sys-hubspot"},
+{fn:"Compliance",uc:"COMP-04",id:"COMP-04-A02",nm:"ID Document OCR",rl:"Worker",au:"Semi-Auto",cp:"Document Extraction",re:5,tr:"Agent-Called",md:"Hybrid",pv:"Azure DI",hl:"Yes",se:"PII",co:.10,sh:"OPS-01-A02,COMP-05-A01",od:"COMP-04-A03",is:"sys-dropbox"},
+{fn:"Compliance",uc:"COMP-04",id:"COMP-04-A03",nm:"ID-to-Record Matcher",rl:"Validator",au:"Fully Auto",cp:"Entity Resolution",re:4,tr:"Agent-Called",md:"ML",pv:"Fuzzy Matching",hl:"Yes",se:"PII",co:.02,sh:"OPS-01-A03",od:null,is:"COMP-04-A02"},
+{fn:"Compliance",uc:"COMP-05",id:"COMP-05-A01",nm:"Suitability Note Extractor",rl:"Worker",au:"Fully Auto",cp:"Document Extraction",re:4,tr:"Scheduled",md:"LLM",pv:"Claude Sonnet 4",hl:"No",se:"Regulated",co:.06,sh:"OPS-01-A02",od:"COMP-05-A02",is:"sys-hubspot"},
+{fn:"Compliance",uc:"COMP-05",id:"COMP-05-A02",nm:"Suitability Matrix Checker",rl:"Validator",au:"Semi-Auto",cp:"Rule-Based Validation",re:3,tr:"Agent-Called",md:"Rules",pv:"Rule Engine",hl:"Yes",se:"Regulated",co:.01,sh:null,od:"COMP-05-A03",is:"COMP-05-A01"},
+{fn:"Compliance",uc:"COMP-05",id:"COMP-05-A03",nm:"Suitability Review Reporter",rl:"Worker",au:"Fully Auto",cp:"Report Generation",re:2,tr:"Agent-Called",md:"LLM",pv:"Claude Haiku 4",hl:"No",se:"Regulated",co:.03,sh:null,od:"sys-hubspot",is:"COMP-05-A02"},
+{fn:"Compliance",uc:"COMP-07",id:"COMP-07-A01",nm:"Email Ingestion Agent",rl:"Worker",au:"Fully Auto",cp:"Data Enrichment",re:2,tr:"Scheduled",md:"None",pv:"Gmail Connector",hl:"No",se:"Confidential",co:.01,sh:null,od:"COMP-07-A02",is:"sys-gmail"},
+{fn:"Compliance",uc:"COMP-07",id:"COMP-07-A02",nm:"Advisory Language Classifier",rl:"Worker",au:"Semi-Auto",cp:"Text Classification",re:3,tr:"Agent-Called",md:"LLM",pv:"Claude Sonnet 4",hl:"No",se:"Confidential",co:.04,sh:null,od:"COMP-07-A03",is:"COMP-07-A01"},
+{fn:"Compliance",uc:"COMP-07",id:"COMP-07-A03",nm:"Compliance Alert Router",rl:"Router",au:"Fully Auto",cp:"Workflow Orchestration",re:3,tr:"Agent-Called",md:"Rules",pv:"Priority Router",hl:"No",se:"Internal",co:.01,sh:null,od:"sys-hubspot",is:"COMP-07-A02"},
+{fn:"Compliance",uc:"COMP-02",id:"COMP-02-A01",nm:"Deficiency Notice Generator",rl:"Worker",au:"Semi-Auto",cp:"Text Generation",re:3,tr:"Human-Initiated",md:"LLM",pv:"Claude Sonnet 4",hl:"Yes",se:"Regulated",co:.06,sh:"CORP-10-A02",od:null,is:"sys-hubspot"},
+{fn:"Compliance",uc:"COMP-03",id:"COMP-03-A01",nm:"Mktg Compliance Scanner",rl:"Worker",au:"Semi-Auto",cp:"Text Classification",re:3,tr:"Event-Driven",md:"Hybrid",pv:"Rule + Claude",hl:"Yes",se:"Internal",co:.05,sh:null,od:null,is:"sys-hubspot"},
+{fn:"Compliance",uc:"COMP-06",id:"COMP-06-A01",nm:"PEP False Positive Resolver",rl:"Worker",au:"Semi-Auto",cp:"Entity Resolution",re:4,tr:"Scheduled",md:"Hybrid",pv:"ML + Claude",hl:"Yes",se:"Regulated",co:.12,sh:"OPS-01-A05",od:null,is:"sys-hubspot"},
+{fn:"Corp Dev",uc:"CORP-01",id:"CORP-01-A01",nm:"Meeting Transcriber",rl:"Worker",au:"Fully Auto",cp:"Speech-to-Text",re:5,tr:"Event-Driven",md:"ML",pv:"Assembly AI",hl:"No",se:"Confidential",co:.50,sh:"CORP-14-A01",od:"CORP-01-A02",is:"sys-zoom"},
+{fn:"Corp Dev",uc:"CORP-01",id:"CORP-01-A02",nm:"Meeting Notes Extractor",rl:"Worker",au:"Fully Auto",cp:"Text Generation",re:4,tr:"Agent-Called",md:"LLM",pv:"Claude Sonnet 4",hl:"No",se:"Confidential",co:.08,sh:"CORP-10-A01",od:"CORP-10-A01,CORP-06-A01",is:"CORP-01-A01"},
+{fn:"Corp Dev",uc:"CORP-10",id:"CORP-10-A01",nm:"DAR Data Assembler",rl:"Worker",au:"Fully Auto",cp:"Data Enrichment",re:2,tr:"Agent-Called",md:"None",pv:"API Connector",hl:"No",se:"Confidential",co:.01,sh:null,od:"CORP-10-A02",is:"CORP-01-A02"},
+{fn:"Corp Dev",uc:"CORP-10",id:"CORP-10-A02",nm:"DAR Report Generator",rl:"Worker",au:"Semi-Auto",cp:"Text Generation",re:3,tr:"Agent-Called",md:"LLM",pv:"Claude Sonnet 4",hl:"Yes",se:"Confidential",co:.12,sh:"COMP-02-A01",od:"sys-hubspot",is:"CORP-10-A01"},
+{fn:"Corp Dev",uc:"CORP-14",id:"CORP-14-A01",nm:"Call Recording Transcriber",rl:"Worker",au:"Fully Auto",cp:"Speech-to-Text",re:5,tr:"Event-Driven",md:"ML",pv:"Assembly AI",hl:"No",se:"Confidential",co:.50,sh:"CORP-01-A01",od:"CORP-14-A02,CORP-14-A03,CORP-14-A04",is:"sys-zoom"},
+{fn:"Corp Dev",uc:"CORP-14",id:"CORP-14-A02",nm:"Script Adherence Scorer",rl:"Worker",au:"Fully Auto",cp:"Text Classification",re:2,tr:"Agent-Called",md:"LLM",pv:"Claude Sonnet 4",hl:"No",se:"Internal",co:.06,sh:null,od:"CORP-14-A05",is:"CORP-14-A01"},
+{fn:"Corp Dev",uc:"CORP-14",id:"CORP-14-A03",nm:"Compliance Language Checker",rl:"Validator",au:"Fully Auto",cp:"Text Classification",re:4,tr:"Agent-Called",md:"LLM",pv:"Claude Sonnet 4",hl:"Yes",se:"Regulated",co:.06,sh:"COMP-07-A02",od:"CORP-14-A05",is:"CORP-14-A01"},
+{fn:"Corp Dev",uc:"CORP-14",id:"CORP-14-A04",nm:"Sentiment & Engagement",rl:"Worker",au:"Fully Auto",cp:"Predictive Scoring",re:3,tr:"Agent-Called",md:"ML",pv:"Sentiment + Claude",hl:"No",se:"Internal",co:.05,sh:null,od:"CORP-14-A05",is:"CORP-14-A01"},
+{fn:"Corp Dev",uc:"CORP-14",id:"CORP-14-A05",nm:"QA Scorecard Assembler",rl:"Orchestrator",au:"Fully Auto",cp:"Report Generation",re:2,tr:"Agent-Called",md:"Rules",pv:"Scoring Engine",hl:"No",se:"Internal",co:.01,sh:null,od:"sys-hubspot,CORP-17-A01",is:"CORP-14-A02"},
+{fn:"Corp Dev",uc:"CORP-02",id:"CORP-02-A01",nm:"CSA Data Ingester",rl:"Worker",au:"Fully Auto",cp:"Data Enrichment",re:4,tr:"Scheduled",md:"None",pv:"CSA Scraper",hl:"No",se:"Public",co:.05,sh:"CORP-08-A01",od:"CORP-02-A02",is:"sys-csa"},
+{fn:"Corp Dev",uc:"CORP-02",id:"CORP-02-A02",nm:"Contact Enrichment Engine",rl:"Worker",au:"Fully Auto",cp:"Data Enrichment",re:4,tr:"Agent-Called",md:"Hybrid",pv:"ML + API",hl:"No",se:"PII",co:.08,sh:null,od:"sys-hubspot",is:"CORP-02-A01"},
+{fn:"Corp Dev",uc:"CORP-05",id:"CORP-05-A01",nm:"Feature Engineering Pipeline",rl:"Worker",au:"Fully Auto",cp:"Predictive Scoring",re:3,tr:"Scheduled",md:"None",pv:"Python/Pandas",hl:"No",se:"Internal",co:.02,sh:"CORP-11-A01",od:"CORP-05-A02",is:"sys-hubspot"},
+{fn:"Corp Dev",uc:"CORP-05",id:"CORP-05-A02",nm:"Lead Scoring Model",rl:"Worker",au:"Fully Auto",cp:"Predictive Scoring",re:3,tr:"Agent-Called",md:"ML",pv:"XGBoost",hl:"No",se:"Internal",co:.01,sh:"CORP-11-A02",od:"sys-hubspot",is:"CORP-05-A01"},
+{fn:"Corp Dev",uc:"CORP-08",id:"CORP-08-A01",nm:"CSA Movement Detector",rl:"Worker",au:"Fully Auto",cp:"Monitoring / Alerting",re:3,tr:"Scheduled",md:"ML",pv:"Change Detection",hl:"No",se:"Public",co:.10,sh:"CORP-02-A01",od:"sys-hubspot",is:"sys-csa"},
+{fn:"Corp Dev",uc:"CORP-11",id:"CORP-11-A01",nm:"No-Show Feature Builder",rl:"Worker",au:"Fully Auto",cp:"Predictive Scoring",re:3,tr:"Event-Driven",md:"None",pv:"Python Pipeline",hl:"No",se:"Internal",co:.01,sh:"CORP-05-A01",od:"CORP-11-A02",is:"sys-hubspot"},
+{fn:"Corp Dev",uc:"CORP-11",id:"CORP-11-A02",nm:"No-Show Risk Scorer",rl:"Worker",au:"Fully Auto",cp:"Predictive Scoring",re:3,tr:"Agent-Called",md:"ML",pv:"Scikit-learn",hl:"No",se:"Internal",co:.01,sh:"CORP-05-A02",od:"sys-hubspot",is:"CORP-11-A01"},
+{fn:"Corp Dev",uc:"CORP-13",id:"CORP-13-A01",nm:"Loss Reason Analyzer",rl:"Worker",au:"Semi-Auto",cp:"Text Classification",re:2,tr:"Scheduled",md:"LLM",pv:"Claude Sonnet 4",hl:"No",se:"Confidential",co:.04,sh:null,od:"CORP-13-A02",is:"sys-hubspot"},
+{fn:"Corp Dev",uc:"CORP-13",id:"CORP-13-A02",nm:"Re-engagement Builder",rl:"Worker",au:"Semi-Auto",cp:"Text Generation",re:2,tr:"Agent-Called",md:"LLM",pv:"Claude Sonnet 4",hl:"Yes",se:"Confidential",co:.08,sh:"CORP-06-A01",od:"sys-hubspot",is:"CORP-13-A01"},
+{fn:"Corp Dev",uc:"CORP-06",id:"CORP-06-A01",nm:"Follow-Up Sequence Engine",rl:"Worker",au:"Fully Auto",cp:"Text Generation",re:3,tr:"Event-Driven",md:"LLM",pv:"Claude Haiku 4",hl:"Yes",se:"Internal",co:.04,sh:"CORP-13-A02",od:"sys-hubspot",is:"CORP-01-A02"},
+{fn:"Corp Dev",uc:"CORP-17",id:"CORP-17-A01",nm:"Coaching Content Selector",rl:"Orchestrator",au:"Fully Auto",cp:"Conversational / Coaching",re:2,tr:"Event-Driven",md:"LLM",pv:"Claude Sonnet 4",hl:"No",se:"Internal",co:.06,sh:null,od:"CORP-17-A02",is:"CORP-14-A05"},
+{fn:"Corp Dev",uc:"CORP-17",id:"CORP-17-A02",nm:"Interactive Coaching Agent",rl:"Worker",au:"Semi-Auto",cp:"Conversational / Coaching",re:1,tr:"Human-Initiated",md:"LLM",pv:"Claude Sonnet 4",hl:"No",se:"Internal",co:.15,sh:null,od:"sys-hubspot",is:"CORP-17-A01"},
+{fn:"Investment",uc:"INV-06",id:"INV-06-A01",nm:"Criteria Parser",rl:"Worker",au:"Fully Auto",cp:"Rule-Based Validation",re:2,tr:"Human-Initiated",md:"LLM",pv:"Claude Sonnet 4",hl:"No",se:"Internal",co:.04,sh:null,od:"INV-06-A02",is:null},
+{fn:"Investment",uc:"INV-06",id:"INV-06-A02",nm:"Universe Screener",rl:"Worker",au:"Fully Auto",cp:"Screening / Filtering",re:2,tr:"Agent-Called",md:"Hybrid",pv:"XGBoost + Rules",hl:"No",se:"Internal",co:.20,sh:null,od:"INV-06-A03",is:"INV-06-A01"},
+{fn:"Investment",uc:"INV-06",id:"INV-06-A03",nm:"Security Research Summarizer",rl:"Worker",au:"Semi-Auto",cp:"Text Generation",re:2,tr:"Agent-Called",md:"LLM",pv:"Claude Sonnet 4",hl:"Yes",se:"Confidential",co:.15,sh:null,od:null,is:"INV-06-A02"},
+{fn:"Investment",uc:"INV-08",id:"INV-08-A01",nm:"Pre-Trade Validation",rl:"Validator",au:"Fully Auto",cp:"Rule-Based Validation",re:3,tr:"Event-Driven",md:"Rules",pv:"Validation Engine",hl:"No",se:"Regulated",co:.01,sh:"OPS-01-A03",od:null,is:"sys-emsx"},
+{fn:"Investment",uc:"INV-08",id:"INV-08-A02",nm:"Post-Trade Anomaly Detector",rl:"Worker",au:"Semi-Auto",cp:"Monitoring / Alerting",re:3,tr:"Scheduled",md:"ML",pv:"Isolation Forest",hl:"Yes",se:"Regulated",co:.05,sh:null,od:"sys-hubspot",is:"sys-emsx"},
+{fn:"Investment",uc:"INV-08",id:"INV-08-A03",nm:"Workflow Checkpoint Auditor",rl:"Validator",au:"Fully Auto",cp:"Rule-Based Validation",re:2,tr:"Scheduled",md:"Rules",pv:"Checklist Engine",hl:"Yes",se:"Regulated",co:.02,sh:null,od:null,is:"sys-emsx"},
+{fn:"Marketing",uc:"MKT-08",id:"MKT-08-A01",nm:"Campaign Brief Generator",rl:"Worker",au:"Semi-Auto",cp:"Text Generation",re:2,tr:"Human-Initiated",md:"LLM",pv:"Claude Sonnet 4",hl:"Yes",se:"Internal",co:.08,sh:null,od:"MKT-08-A02",is:"sys-hubspot"},
+{fn:"Marketing",uc:"MKT-08",id:"MKT-08-A02",nm:"Ad Creative Assembler",rl:"Worker",au:"Semi-Auto",cp:"Content Generation",re:2,tr:"Agent-Called",md:"LLM",pv:"Claude + SD",hl:"Yes",se:"Internal",co:.25,sh:null,od:"MKT-08-A03",is:"MKT-08-A01"},
+{fn:"Marketing",uc:"MKT-08",id:"MKT-08-A03",nm:"Audience Targeting Agent",rl:"Worker",au:"Semi-Auto",cp:"Predictive Scoring",re:2,tr:"Agent-Called",md:"ML",pv:"Lookalike Model",hl:"Yes",se:"PII",co:.10,sh:null,od:"MKT-08-A04",is:"sys-hubspot"},
+{fn:"Marketing",uc:"MKT-08",id:"MKT-08-A04",nm:"Campaign Deployment",rl:"Worker",au:"Semi-Auto",cp:"Workflow Orchestration",re:1,tr:"Agent-Called",md:"Rules",pv:"Platform APIs",hl:"Yes",se:"Internal",co:.05,sh:null,od:null,is:"MKT-08-A02"},
+{fn:"Marketing",uc:"COMP-03",id:"MKT-COMP-A01",nm:"Content Pre-Screen Bot",rl:"Worker",au:"Fully Auto",cp:"Text Classification",re:4,tr:"Event-Driven",md:"Hybrid",pv:"Rules + Haiku",hl:"No",se:"Internal",co:.02,sh:"COMP-03-A01",od:null,is:"sys-hubspot"},
+{fn:"Marketing",uc:"MKT-01",id:"MKT-01-A01",nm:"Banner Personalization",rl:"Worker",au:"Fully Auto",cp:"Content Generation",re:3,tr:"Scheduled",md:"None",pv:"Template Engine",hl:"No",se:"Internal",co:.01,sh:null,od:null,is:"sys-hubspot"}
+];
+
+const FC={Operations:"#7B4EB8","Corp Dev":"#2E6DB4",Compliance:"#C0392B",Investment:"#059669",Marketing:"#D4790A"};
+const CC={"Workflow Orchestration":"#6366f1","Document Extraction":"#0891b2","Text Classification":"#dc2626","Entity Resolution":"#16a34a","Text Generation":"#7c3aed","Speech-to-Text":"#0d9488","Predictive Scoring":"#ea580c","Data Enrichment":"#2563eb","Rule-Based Validation":"#65a30d","Screening / Filtering":"#be185d","Report Generation":"#6b7280","Content Generation":"#d97706","Monitoring / Alerting":"#e11d48","Conversational / Coaching":"#8b5cf6"};
+const MC={LLM:"#7c3aed",ML:"#0891b2",Rules:"#65a30d",Hybrid:"#ea580c",None:"#6b7280"};
+const RC={Worker:"#3b82f6",Orchestrator:"#a855f7",Validator:"#22c55e",Router:"#f59e0b"};
+const SYS=["sys-hubspot","sys-dropbox","sys-zoom","sys-gmail","sys-csa","sys-emsx"];
+const SL={"sys-hubspot":"HubSpot","sys-dropbox":"Dropbox","sys-zoom":"Zoom","sys-gmail":"Gmail","sys-csa":"CSA DB","sys-emsx":"EMSX"};
+const UCN={"OPS-01":"KYC Account Opening","COMP-02":"Deficiency Notices","COMP-03":"Marketing Compliance","COMP-04":"ID Verification","COMP-05":"Suitability Review","COMP-06":"PEP False Positives","COMP-07":"Email Screening","CORP-01":"Meeting Transcription","CORP-02":"Contact Enrichment","CORP-05":"Lead Scoring","CORP-06":"Follow-Up Sequencing","CORP-08":"Advisor Movement","CORP-10":"Deal Analysis Report","CORP-11":"No-Show Prevention","CORP-13":"Deal Re-engagement","CORP-14":"QA Scoring Agent","CORP-17":"Coaching Agent","INV-06":"Security Screening","INV-08":"Workflow QA","MKT-01":"Banner Personalization","MKT-08":"Ad Campaign Gen"};
+const ucNm=c=>UCN[c]||c;
+const U=a=>[...new Set(a)].sort();
+
+// ═══════ STATE ═══════
+let vm="function",sq="",sPipe=false,sShare=false,sSys=false,sOrch=true,insMode=null,sim=null;
+let anchorId=null,isFirstRender=true,currentZoomScale=1;
+const F={fn:new Set(U(AG.map(a=>a.fn))),rl:new Set(U(AG.map(a=>a.rl))),cp:new Set(U(AG.map(a=>a.cp))),
+  tr:new Set(U(AG.map(a=>a.tr))),md:new Set(U(AG.map(a=>a.md))),hl:new Set(["Yes","No"]),
+  au:new Set(U(AG.map(a=>a.au))),se:new Set(U(AG.map(a=>a.se)))};
+
+const flt=()=>AG.filter(a=>F.fn.has(a.fn)&&F.rl.has(a.rl)&&F.cp.has(a.cp)&&F.tr.has(a.tr)&&
+  F.md.has(a.md)&&F.hl.has(a.hl)&&F.au.has(a.au)&&F.se.has(a.se)&&
+  (sq===""||a.nm.toLowerCase().includes(sq)||a.id.toLowerCase().includes(sq)||a.uc.toLowerCase().includes(sq)||ucNm(a.uc).toLowerCase().includes(sq)));
+
+function clr(a){
+  if(vm==="function")return FC[a.fn]||"#64748b";
+  if(vm==="capability")return CC[a.cp]||"#64748b";
+  if(vm==="model")return MC[a.md]||"#64748b";
+  if(vm==="role")return RC[a.rl]||"#64748b";
+  return"#64748b";
+}
+
+// ═══════ INSIGHTS ═══════
+function calcInsights(agents){
+  const bridgeIds=new Set();
+  agents.forEach(a=>{if(a.sh)a.sh.split(",").map(s=>s.trim()).forEach(sid=>{
+    const t=AG.find(x=>x.id===sid);if(t&&t.fn!==a.fn){bridgeIds.add(a.id);bridgeIds.add(sid);}
+  })});
+  const ai=agents.filter(a=>a.md==="LLM"||a.md==="Hybrid");
+  const hitl=agents.filter(a=>a.hl==="Yes");
+  const reuse=agents.filter(a=>a.re>=4);
+  const shared=agents.filter(a=>a.sh);
+  return[
+    {key:"bridges",n:bridgeIds.size,label:"Cross-Function Bridges",sub:"Shared agents connecting different teams",ids:bridgeIds},
+    {key:"ai",n:ai.length,label:"AI-Powered Agents",sub:"LLM + Hybrid model agents",ids:new Set(ai.map(a=>a.id))},
+    {key:"hitl",n:hitl.length,label:"Human-in-Loop Gates",sub:"Require human review before proceeding",ids:new Set(hitl.map(a=>a.id))},
+    {key:"reuse",n:reuse.length,label:"Reuse Candidates",sub:"Score 4-5 — shareable across use cases",ids:new Set(reuse.map(a=>a.id))},
+    {key:"shared",n:shared.length,label:"Active Shared Services",sub:"Already serving multiple use cases",ids:new Set(shared.map(a=>a.id))}
+  ];
+}
+
+// ═══════ BUILD UI ═══════
+function buildEdges(){
+  const el=document.getElementById("edges");
+  [{k:"pipe",l:"Pipeline Flow",c:"#60a5fa",on:false},{k:"share",l:"Shared Services",c:"#C9963B",on:false},{k:"sys",l:"IT Systems",c:"#475569",on:false},{k:"orch",l:"Potential Orchestration",c:"#a855f7",on:true}].forEach(e=>{
+    const row=document.createElement("div");row.className="e-row"+(e.on?" on":"");row.dataset.k=e.k;
+    row.innerHTML=`<div class="e-swatch" style="background:${e.c}"></div><span>${e.l}</span><div class="e-tog"></div>`;
+    row.onclick=()=>{
+      if(e.k==="pipe")sPipe=!sPipe;else if(e.k==="share")sShare=!sShare;else if(e.k==="sys")sSys=!sSys;else sOrch=!sOrch;
+      row.classList.toggle("on");render();
+    };
+    el.appendChild(row);
+  });
+}
+
+function buildLegend(){
+  const el=document.getElementById("legend");
+  const items=[
+    {k:"Worker",svg:'<circle cx="5" cy="5" r="4" fill="#8B95AE"/>',role:true},
+    {k:"Orchestrator",svg:'<rect x="1" y="1" width="8" height="8" rx=".5" fill="#8B95AE" transform="rotate(45 5 5)"/>',role:true},
+    {k:"Validator",svg:'<rect x="1" y="1" width="8" height="8" rx="1" fill="#8B95AE"/>',role:true},
+    {k:"Router",svg:'<polygon points="5,1 9,9 1,9" fill="#8B95AE"/>',role:true},
+    {k:"HITL",svg:'<circle cx="5" cy="5" r="3" fill="none" stroke="#fbbf24" stroke-width="2"/>',role:false,hitl:true},
+    {k:"Reuse 4-5",svg:'<circle cx="5" cy="5" r="4" fill="none" stroke="#8B95AE" stroke-width="1" stroke-dasharray="2,1"/>',role:false,reuse:true}
+  ];
+  el.innerHTML=items.map(it=>`<span class="lg" data-k="${it.k}" data-role="${it.role?'1':''}" data-hitl="${it.hitl?'1':''}" data-reuse="${it.reuse?'1':''}"><svg width="10" height="10">${it.svg}</svg>${it.k}</span>`).join("");
+  el.querySelectorAll(".lg").forEach(lg=>{
+    lg.onclick=()=>{
+      if(lg.dataset.role==="1"){
+        const rl=lg.dataset.k;
+        if(lg.classList.contains("active")){lg.classList.remove("active");F.rl=new Set(U(AG.map(a=>a.rl)));}
+        else{el.querySelectorAll('.lg[data-role="1"]').forEach(x=>x.classList.remove("active"));lg.classList.add("active");F.rl=new Set([rl]);}
+      }else if(lg.dataset.hitl==="1"){
+        if(lg.classList.contains("active")){lg.classList.remove("active");F.hl=new Set(["Yes","No"]);}
+        else{lg.classList.add("active");F.hl=new Set(["Yes"]);}
+      }else if(lg.dataset.reuse==="1"){
+        // Not a direct filter — handled via insight strip
+        if(lg.classList.contains("active")){lg.classList.remove("active");insMode=null;}
+        else{el.querySelectorAll(".lg").forEach(x=>{if(x.dataset.reuse==="1")x.classList.add("active");else x.classList.remove("active");});insMode="reuse";}
+      }
+      syncPills();render();
+    };
+  });
+}
+
+function buildFilters(){
+  const el=document.getElementById("filters");
+  const secs=[
+    {k:"fn",t:"Function",items:U(AG.map(a=>a.fn)),cm:FC,open:true},
+    {k:"rl",t:"Role",items:U(AG.map(a=>a.rl)),cm:RC,open:false},
+    {k:"cp",t:"Capability",items:U(AG.map(a=>a.cp)),cm:CC,open:false},
+    {k:"md",t:"AI Model",items:U(AG.map(a=>a.md)),cm:MC,open:false},
+    {k:"au",t:"Autonomy",items:U(AG.map(a=>a.au)),cm:{"Fully Auto":"#22c55e","Semi-Auto":"#eab308"},open:false},
+    {k:"hl",t:"Human-in-Loop",items:["Yes","No"],cm:{Yes:"#fbbf24",No:"#64748b"},open:false},
+    {k:"tr",t:"Trigger",items:U(AG.map(a=>a.tr)),cm:{},open:false},
+    {k:"se",t:"Sensitivity",items:U(AG.map(a=>a.se)),cm:{},open:false}
+  ];
+  secs.forEach(s=>{
+    const sec=document.createElement("div");sec.className="f-sec";
+    const head=document.createElement("div");head.className="f-head";
+    head.innerHTML=`<span class="f-title">${s.t}</span><span class="f-badge" id="b-${s.k}">${s.items.length}/${s.items.length}</span><span class="f-chev" style="${s.open?'transform:rotate(180deg)':''}">▾</span>`;
+    const body=document.createElement("div");body.className="f-body"+(s.open?" open":"");body.id="fb-"+s.k;
+    const inner=document.createElement("div");inner.className="f-inner";
+    const acts=document.createElement("div");acts.className="f-acts";
+    const bAll=document.createElement("button");bAll.className="f-act";bAll.textContent="All";
+    bAll.onclick=e=>{e.stopPropagation();F[s.k]=new Set(s.items);syncPills();render();};
+    const bNone=document.createElement("button");bNone.className="f-act";bNone.textContent="None";
+    bNone.onclick=e=>{e.stopPropagation();F[s.k]=new Set([s.items[0]]);syncPills();render();};
+    const bInv=document.createElement("button");bInv.className="f-act";bInv.textContent="Invert";
+    bInv.onclick=e=>{e.stopPropagation();const cur=new Set(F[s.k]);F[s.k]=new Set(s.items.filter(x=>!cur.has(x)));if(F[s.k].size===0)F[s.k].add(s.items[0]);syncPills();render();};
+    acts.append(bAll,bNone,bInv);
+    const pills=document.createElement("div");pills.className="pills";
+    s.items.forEach(it=>{
+      const p=document.createElement("span");p.className="pill on";p.dataset.k=s.k;p.dataset.v=it;
+      const c=s.cm[it]||"#94a3b8";p.style.cssText=`color:${c};border-color:${c}55;background:${c}15`;
+      p.textContent=it;
+      p.onclick=()=>{if(F[s.k].has(it)){if(F[s.k].size>1)F[s.k].delete(it);}else F[s.k].add(it);syncPills();render();};
+      pills.appendChild(p);
+    });
+    inner.append(acts,pills);body.appendChild(inner);
+    head.onclick=()=>{body.classList.toggle("open");head.querySelector(".f-chev").style.transform=body.classList.contains("open")?"rotate(180deg)":"";};
+    sec.append(head,body);el.appendChild(sec);
+  });
+}
+
+function syncPills(){
+  document.querySelectorAll(".pill").forEach(p=>p.classList.toggle("on",F[p.dataset.k].has(p.dataset.v)));
+  const ALL={fn:U(AG.map(a=>a.fn)),rl:U(AG.map(a=>a.rl)),cp:U(AG.map(a=>a.cp)),tr:U(AG.map(a=>a.tr)),md:U(AG.map(a=>a.md)),hl:["Yes","No"],au:U(AG.map(a=>a.au)),se:U(AG.map(a=>a.se))};
+  Object.keys(ALL).forEach(k=>{const b=document.getElementById("b-"+k);if(!b)return;const t=ALL[k].length;
+    b.textContent=`${F[k].size}/${t}`;b.classList.toggle("warn",F[k].size<t);});
+}
+
+function updateAnchorUI(){
+  const el=document.getElementById("anchor-info"),nm=document.getElementById("anchor-name");
+  if(anchorId){const a=AG.find(x=>x.id===anchorId);el.classList.add("show");nm.textContent=a?a.nm:anchorId;}
+  else el.classList.remove("show");
+}
+
+document.getElementById("anchor-clear").onclick=()=>{anchorId=null;updateAnchorUI();render();};
+
+// ═══════ ORCHESTRATION OPPORTUNITIES ═══════
+function orchOpps(agent){
+  const opps=[];
+  const a=agent;
+
+  // ── PATTERN 1: Data Pipeline (this agent's output is another's needed input) ──
+  const PIPELINE_MAP={
+    "Text Generation":["Text Classification","Rule-Based Validation","Screening / Filtering"],
+    "Content Generation":["Text Classification","Rule-Based Validation"],
+    "Report Generation":["Text Classification","Monitoring / Alerting"],
+    "Data Enrichment":["Predictive Scoring","Entity Resolution","Screening / Filtering"],
+    "Speech-to-Text":["Text Classification","Text Generation","Entity Resolution"],
+    "Entity Resolution":["Data Enrichment","Predictive Scoring","Rule-Based Validation"],
+    "Predictive Scoring":["Monitoring / Alerting","Text Generation","Workflow Orchestration"],
+    "Screening / Filtering":["Report Generation","Text Generation","Monitoring / Alerting"],
+    "Text Classification":["Workflow Orchestration","Monitoring / Alerting","Report Generation"]
+  };
+  const downstream=PIPELINE_MAP[a.cp]||[];
+  if(downstream.length){
+    AG.filter(b=>b.id!==a.id&&downstream.includes(b.cp)).forEach(b=>{
+      const sameFn=a.fn===b.fn;
+      const valueMap={
+        "Text Classification":`${a.cp} output can be auto-classified by ${b.nm}, eliminating manual triage`,
+        "Rule-Based Validation":`${a.cp} output can be validated against policy rules, reducing compliance risk`,
+        "Screening / Filtering":`${a.cp} output can be pre-screened to surface only relevant items, saving analyst time`,
+        "Predictive Scoring":`Enriched data can power ${b.nm}'s scoring models, improving prediction accuracy`,
+        "Entity Resolution":`Generated data can be cross-referenced to resolve entity matches, improving data quality`,
+        "Monitoring / Alerting":`Output can trigger ${b.nm}'s alerting pipeline, enabling real-time oversight`,
+        "Report Generation":`Processed data can be compiled into automated reports, reducing manual effort`,
+        "Text Generation":`Scored/classified results can drive automated communications and follow-ups`,
+        "Workflow Orchestration":`Upstream output can trigger ${b.nm}'s workflow, enabling end-to-end automation`
+      };
+      opps.push({id:b.id,nm:b.nm,fn:b.fn,uc:b.uc,type:"pipeline",
+        value:valueMap[b.cp]||`${a.cp} output feeds ${b.cp} processing`,
+        impact:sameFn?"Intra-function automation":"Cross-function data flow"});
+    });
+  }
+
+  // ── PATTERN 2: Shared Capability Consolidation ──
+  AG.filter(b=>b.id!==a.id&&b.cp===a.cp&&b.fn!==a.fn).forEach(b=>{
+    opps.push({id:b.id,nm:b.nm,fn:b.fn,uc:b.uc,type:"reuse",
+      value:`Both perform ${a.cp} — consolidating into a shared service reduces development cost and ensures consistent behavior across ${a.fn} and ${b.fn}`,
+      impact:"Reduce duplication, lower maintenance"});
+  });
+
+  // ── PATTERN 3: Orchestrator Coordination ──
+  if(a.rl==="Orchestrator"){
+    AG.filter(b=>b.id!==a.id&&b.rl==="Orchestrator"&&b.fn===a.fn).forEach(b=>{
+      opps.push({id:b.id,nm:b.nm,fn:b.fn,uc:b.uc,type:"coord",
+        value:`Both orchestrate within ${a.fn} — coordinating handoffs between ${ucNm(a.uc)} and ${ucNm(b.uc)} can eliminate gaps in end-to-end process flow`,
+        impact:"Unified process orchestration"});
+    });
+    // Cross-function orchestrator bridges
+    AG.filter(b=>b.id!==a.id&&b.rl==="Orchestrator"&&b.fn!==a.fn).forEach(b=>{
+      opps.push({id:b.id,nm:b.nm,fn:b.fn,uc:b.uc,type:"coord",
+        value:`Cross-function bridge: ${ucNm(a.uc)} workflows could trigger ${ucNm(b.uc)}, enabling automated handoffs between ${a.fn} and ${b.fn}`,
+        impact:"Cross-functional automation"});
+    });
+  }
+
+  // ── PATTERN 4: Validation Chain (validators that could gate this agent) ──
+  if(a.rl==="Worker"&&a.se==="Regulated"||a.se==="PII"||a.se==="Confidential"){
+    AG.filter(b=>b.id!==a.id&&b.rl==="Validator"&&(b.fn===a.fn||b.cp==="Rule-Based Validation")).forEach(b=>{
+      if(opps.length<10)opps.push({id:b.id,nm:b.nm,fn:b.fn,uc:b.uc,type:"govern",
+        value:`${a.nm} handles ${a.se} data — adding ${b.nm} as a validation gate strengthens governance and reduces regulatory risk`,
+        impact:"Compliance safeguard"});
+    });
+  }
+
+  // ── PATTERN 5: HITL Shared Review (agents with HITL in related functions) ──
+  if(a.hl==="Yes"){
+    AG.filter(b=>b.id!==a.id&&b.hl==="Yes"&&b.fn===a.fn&&b.uc!==a.uc).forEach(b=>{
+      if(opps.length<12)opps.push({id:b.id,nm:b.nm,fn:b.fn,uc:b.uc,type:"hitl",
+        value:`Both require human review — consolidating review workflows between ${ucNm(a.uc)} and ${ucNm(b.uc)} could streamline reviewer workload`,
+        impact:"Operational efficiency"});
+    });
+  }
+
+  // Deduplicate by agent id, keep highest-value type
+  const prio={pipeline:0,reuse:1,coord:2,govern:3,hitl:4};
+  const map=new Map();
+  opps.sort((a,b)=>(prio[a.type]??9)-(prio[b.type]??9)).forEach(o=>{if(!map.has(o.id))map.set(o.id,o);});
+  return[...map.values()].slice(0,8);
+}
+
+// ═══════ RENDER ═══════
+function render(){
+  const fa=flt(),ids=new Set(fa.map(a=>a.id)),ucs=U(fa.map(a=>a.uc));
+  document.getElementById("meta").textContent=`${fa.length} agents · ${ucs.length} use cases`;
+
+  // Insights
+  const insights=calcInsights(fa);
+  const insEl=document.getElementById("ins-strip");
+  insEl.innerHTML=insights.map(ins=>`<div class="ins${insMode===ins.key?' active':''}" data-k="${ins.key}">
+    <div class="ins-num">${ins.n}</div><div class="ins-label">${ins.label}</div><div class="ins-sub">${ins.sub}</div></div>`).join("");
+  insEl.querySelectorAll(".ins").forEach(el=>el.onclick=()=>{
+    insMode=insMode===el.dataset.k?null:el.dataset.k;
+    document.querySelectorAll("#legend .lg").forEach(x=>x.classList.remove("active"));
+    render();
+  });
+  const activeIns=insMode?insights.find(i=>i.key===insMode):null;
+
+  const nodes=[],links=[];
+  // Function zone centers for visual clustering
+  const fnList=U(fa.map(a=>a.fn));
+  const area=document.getElementById("ga"),W=area.clientWidth,H=area.clientHeight;
+  const fnCenters={};
+  const cx=W/2,cy=H/2,zoneR=Math.min(W,H)*0.38;
+  fnList.forEach((fn,i)=>{const ang=(i/fnList.length)*Math.PI*2-Math.PI/2;fnCenters[fn]={x:cx+Math.cos(ang)*zoneR,y:cy+Math.sin(ang)*zoneR};});
+
+  // Map UC code → zone function by prefix for deterministic zoning
+  const UC_FN_PREFIX={"OPS":"Operations","COMP":"Compliance","CORP":"Corp Dev","INV":"Investment","MKT":"Marketing"};
+  const ucZoneFn=uc=>{const prefix=uc.split("-")[0];return UC_FN_PREFIX[prefix]||"Operations";};
+
+  ucs.forEach(uc=>{const agents=fa.filter(a=>a.uc===uc);
+    // Zone UC by its code prefix (deterministic, not agent majority)
+    const fn=ucZoneFn(uc);
+    nodes.push({id:`uc-${uc}`,label:uc,type:"usecase",fn,zoneFn:fn,r:14+agents.length*2.5});});
+  // Agents get a zoneFn that matches their UC's zone (keeps clusters tight)
+  fa.forEach(a=>{const zfn=ucZoneFn(a.uc);
+    nodes.push({id:a.id,label:a.nm,type:"agent",fn:a.fn,zoneFn:zfn,rl:a.rl,cp:a.cp,uc:a.uc,re:a.re,md:a.md,hl:a.hl,au:a.au,tr:a.tr,co:a.co,se:a.se,pv:a.pv,r:5+a.re*2,agent:a});
+    links.push({source:a.id,target:`uc-${a.uc}`,type:"belongs",strength:.85});});
+
+  if(sSys){const used=new Set();fa.forEach(a=>{SYS.forEach(s=>{if(a.is?.includes(s)||a.od?.includes(s))used.add(s)});});
+    [...used].forEach(sys=>{nodes.push({id:sys,label:SL[sys]||sys,type:"system",r:18});
+      fa.forEach(a=>{if(a.is?.includes(sys))links.push({source:sys,target:a.id,type:"system",strength:.12});
+        if(a.od?.includes(sys))links.push({source:a.id,target:sys,type:"system",strength:.12});});});}
+  if(sPipe)fa.forEach(a=>{if(a.od)a.od.split(",").map(s=>s.trim()).forEach(d=>{if(ids.has(d))links.push({source:a.id,target:d,type:"pipeline",strength:.45});});});
+  if(sShare){const seen=new Set();fa.forEach(a=>{if(a.sh)a.sh.split(",").map(s=>s.trim()).forEach(sid=>{
+    if(ids.has(sid)){const k=[a.id,sid].sort().join("|");if(!seen.has(k)){seen.add(k);links.push({source:a.id,target:sid,type:"shared",strength:.25});}}});});}
+  // Potential orchestration: predictive connections aligned with orchOpps logic
+  if(sOrch){
+    const orchSeen=new Set();
+    const PIPE_MAP={"Text Generation":["Text Classification","Rule-Based Validation","Screening / Filtering"],
+      "Content Generation":["Text Classification","Rule-Based Validation"],
+      "Data Enrichment":["Predictive Scoring","Entity Resolution","Screening / Filtering"],
+      "Speech-to-Text":["Text Classification","Entity Resolution"],
+      "Predictive Scoring":["Monitoring / Alerting","Text Generation"],
+      "Screening / Filtering":["Report Generation","Text Generation"]};
+    // Data flow links
+    fa.forEach(a=>{const ds=PIPE_MAP[a.cp];if(!ds)return;
+      fa.filter(b=>b.id!==a.id&&ds.includes(b.cp)&&b.uc!==a.uc).forEach(b=>{
+        const k=[a.id,b.id].sort().join("|");
+        if(!orchSeen.has(k)){orchSeen.add(k);links.push({source:a.id,target:b.id,type:"orch",strength:.05});}});});
+    // Orchestrator coordination
+    fa.filter(a=>a.rl==="Orchestrator").forEach(o=>{
+      fa.filter(a=>a.id!==o.id&&a.rl==="Orchestrator").forEach(t=>{
+        const k=[o.id,t.id].sort().join("|");
+        if(!orchSeen.has(k)){orchSeen.add(k);links.push({source:o.id,target:t.id,type:"orch",strength:.04});}});});
+  }
+
+  const svg=d3.select("#svg").attr("width",W).attr("height",H);svg.selectAll("*").remove();
+  const defs=svg.append("defs");
+  [["pipeline","#60a5fa"],["shared","#C9963B"],["system","#475569"],["orch","#a855f7"]].forEach(([t,c])=>{
+    defs.append("marker").attr("id",`arr-${t}`).attr("viewBox","0 -3 6 6").attr("refX",22).attr("refY",0)
+      .attr("markerWidth",5).attr("markerHeight",5).attr("orient","auto")
+      .append("path").attr("d","M0,-3L6,0L0,3").attr("fill",c).attr("opacity",.5);});
+
+  const g=svg.append("g");
+  const zoomBehavior=d3.zoom().scaleExtent([.12,5]).on("zoom",e=>{
+    g.attr("transform",e.transform);
+    currentZoomScale=e.transform.k;
+    // Show/hide function labels based on zoom — visible when zoomed out
+    g.selectAll(".fn-label").attr("opacity",currentZoomScale<0.7?Math.min(1,(0.7-currentZoomScale)*4):0);
+  });
+  svg.call(zoomBehavior);
+
+  // No static zone labels — they'll be added dynamically after simulation stabilizes
+  const zoneG=g.append("g").attr("class","zones");
+
+  if(sim)sim.stop();
+  sim=d3.forceSimulation(nodes)
+    .force("link",d3.forceLink(links).id(d=>d.id)
+      .distance(d=>d.type==="belongs"?45:d.type==="pipeline"?70:d.type==="orch"?120:100)
+      .strength(d=>d.type==="belongs"?.75:d.type==="orch"?.04:d.strength||.25))
+    .force("charge",d3.forceManyBody().strength(d=>d.type==="system"?-400:d.type==="usecase"?-300:-80))
+    .force("center",d3.forceCenter(cx,cy).strength(.015))
+    .force("collision",d3.forceCollide().radius(d=>d.type==="usecase"?d.r+16:d.type==="system"?d.r+8:d.r+7).strength(.85))
+    // Zone by UC function (zoneFn) so agents cluster with their UC
+    .force("fnX",d3.forceX(d=>{const fn=d.zoneFn||d.fn;return fnCenters[fn]?fnCenters[fn].x:cx;}).strength(d=>d.type==="system"?0:d.type==="usecase"?.14:.10))
+    .force("fnY",d3.forceY(d=>{const fn=d.zoneFn||d.fn;return fnCenters[fn]?fnCenters[fn].y:cy;}).strength(d=>d.type==="system"?0:d.type==="usecase"?.14:.10));
+
+  // Apply anchor
+  if(anchorId){const an=nodes.find(n=>n.id===anchorId);if(an){an.fx=cx;an.fy=cy;}}
+
+  const link=g.append("g").attr("class","layer-links").selectAll("line").data(links).join("line")
+    .attr("stroke",d=>d.type==="pipeline"?"#60a5fa":d.type==="shared"?"#C9963B":d.type==="orch"?"#a855f7":d.type==="belongs"?(FC[typeof d.source==="object"?d.source.fn:""||""]||"#263354"):"#475569")
+    .attr("stroke-width",d=>{
+      if(activeIns&&(d.type==="shared")&&(activeIns.key==="bridges"||activeIns.key==="shared"))return 3;
+      return d.type==="shared"?2:d.type==="pipeline"?1.5:d.type==="orch"?.8:d.type==="belongs"?.6:.5;})
+    .attr("stroke-opacity",d=>{
+      if(activeIns){const sid=typeof d.source==="object"?d.source.id:d.source,tid=typeof d.target==="object"?d.target.id:d.target;
+        if(d.type==="shared"&&(activeIns.key==="bridges"||activeIns.key==="shared"))return .9;
+        if(activeIns.ids.has(sid)||activeIns.ids.has(tid))return d.type==="belongs"?.15:.5;
+        return .02;}
+      return d.type==="shared"?.7:d.type==="pipeline"?.5:d.type==="orch"?.15:d.type==="belongs"?.15:.12;})
+    .attr("stroke-dasharray",d=>d.type==="shared"?"6,3":d.type==="system"?"3,2":d.type==="orch"?"4,6":"none")
+    .attr("marker-end",d=>d.type==="pipeline"?`url(#arr-pipeline)`:d.type==="system"?`url(#arr-system)`:d.type==="orch"?`url(#arr-orch)`:"none");
+
+  // ── LAYER 1: Systems ──
+  const sysLayer=g.append("g").attr("class","layer-sys");
+  const sysNodes=sysLayer.selectAll("g").data(nodes.filter(d=>d.type==="system")).join("g")
+    .call(d3.drag().on("start",(e,d)=>{if(!e.active)sim.alphaTarget(.3).restart();d.fx=d.x;d.fy=d.y;})
+      .on("drag",(e,d)=>{d.fx=e.x;d.fy=e.y}).on("end",(e,d)=>{if(!e.active)sim.alphaTarget(0);d.fx=null;d.fy=null;}));
+  sysNodes.each(function(d){const el=d3.select(this);
+    el.append("rect").attr("width",d.r*2.4).attr("height",d.r*1.4).attr("x",-d.r*1.2).attr("y",-d.r*.7)
+      .attr("rx",4).attr("fill","#0f172a").attr("stroke","#475569").attr("stroke-width",1.5);
+    el.append("text").text(d.label).attr("text-anchor","middle").attr("dy",".35em")
+      .attr("fill","#94a3b8").attr("font-size","9px").attr("font-family","'JetBrains Mono'").attr("font-weight","600");});
+  sysNodes.attr("opacity",d=>activeIns?.05:1);
+
+  // ── LAYER 2: Agent nodes ──
+  const agLayer=g.append("g").attr("class","layer-agents");
+  const agNodes=agLayer.selectAll("g").data(nodes.filter(d=>d.type==="agent")).join("g")
+    .attr("opacity",d=>activeIns?(activeIns.ids.has(d.id)?1:.06):1)
+    .call(d3.drag().on("start",(e,d)=>{if(!e.active)sim.alphaTarget(.3).restart();d.fx=d.x;d.fy=d.y;})
+      .on("drag",(e,d)=>{d.fx=e.x;d.fy=e.y}).on("end",(e,d)=>{
+        if(!e.active)sim.alphaTarget(0);if(d.id!==anchorId){d.fx=null;d.fy=null;}}));
+  agNodes.each(function(d){const el=d3.select(this),c=clr(d.agent||d),r=d.r;
+    const isAnchored=d.id===anchorId;
+    if(isAnchored)el.append("circle").attr("r",r+9).attr("fill","none").attr("stroke",FC[d.fn]||"#C9963B").attr("stroke-width",2).attr("stroke-opacity",.4);
+    if(d.re>=4)el.append("circle").attr("r",r+5).attr("fill","none").attr("stroke",c).attr("stroke-width",1).attr("stroke-opacity",.25).attr("stroke-dasharray","3,2");
+    if(d.rl==="Orchestrator"){el.append("rect").attr("width",r*1.8).attr("height",r*1.8).attr("x",-r*.9).attr("y",-r*.9).attr("rx",2)
+      .attr("fill",c).attr("fill-opacity",.85).attr("stroke","#fff").attr("stroke-width",1.2).attr("transform","rotate(45)");}
+    else if(d.rl==="Validator"){el.append("rect").attr("width",r*1.7).attr("height",r*1.7).attr("x",-r*.85).attr("y",-r*.85).attr("rx",2)
+      .attr("fill",c).attr("fill-opacity",.85).attr("stroke","#fff").attr("stroke-width",1.2);}
+    else if(d.rl==="Router"){el.append("polygon").attr("points",`0,${-r*1.1} ${r},${r*.7} ${-r},${r*.7}`)
+      .attr("fill",c).attr("fill-opacity",.85).attr("stroke","#fff").attr("stroke-width",1.2);}
+    else{el.append("circle").attr("r",r).attr("fill",c).attr("fill-opacity",.85).attr("stroke","#fff").attr("stroke-width",1.2);}
+    if(d.hl==="Yes")el.append("circle").attr("r",3.5).attr("cx",r*.75).attr("cy",-r*.75).attr("fill","#fbbf24").attr("stroke","#0B1120").attr("stroke-width",1);
+  });
+  agNodes.append("text").text(d=>{const n=d.label;return n.length>17?n.slice(0,15)+"…":n;})
+    .attr("text-anchor","middle").attr("dy",d=>d.r+11).attr("fill","#94a3b8").attr("font-size","7px");
+
+  // ── LAYER 3: Use case nodes ON TOP ──
+  const ucLayer=g.append("g").attr("class","layer-uc");
+  const ucNodes=ucLayer.selectAll("g").data(nodes.filter(d=>d.type==="usecase")).join("g")
+    .attr("opacity",d=>{if(!activeIns)return 1;return fa.some(a=>a.uc===d.label&&activeIns.ids.has(a.id))?.8:.05;})
+    .call(d3.drag().on("start",(e,d)=>{if(!e.active)sim.alphaTarget(.3).restart();d.fx=d.x;d.fy=d.y;})
+      .on("drag",(e,d)=>{d.fx=e.x;d.fy=e.y}).on("end",(e,d)=>{if(!e.active)sim.alphaTarget(0);d.fx=null;d.fy=null;}));
+  ucNodes.each(function(d){const el=d3.select(this),c=FC[d.fn]||"#64748b";
+    const name=ucNm(d.label);const cw=5;const bw=Math.max(name.length*cw,52)+20;const bh=26;
+    el.append("rect").attr("width",bw).attr("height",bh).attr("x",-bw/2).attr("y",-bh/2)
+      .attr("rx",6).attr("fill",c).attr("fill-opacity",.12).attr("stroke",c).attr("stroke-width",2);
+    // Solid background fill so text is readable over nodes
+    el.append("rect").attr("width",bw-2).attr("height",bh-2).attr("x",-(bw-2)/2).attr("y",-(bh-2)/2)
+      .attr("rx",5).attr("fill","#0B1120").attr("fill-opacity",.85);
+    el.append("text").text(name).attr("text-anchor","middle").attr("dy",".35em")
+      .attr("fill",c).attr("font-size","9px").attr("font-weight","700");});
+
+  // Merge all interactive node selections for hover/click
+  const allNodes=[...sysNodes.nodes(),...agNodes.nodes(),...ucNodes.nodes()];
+  const allNodesSel=d3.selectAll(allNodes);
+
+  // ── INTERACTIONS ──
+  const tt=document.getElementById("tt"),det=document.getElementById("detail");
+  agNodes.on("mouseover",function(e,d){
+    if(activeIns)return;d3.select(this).raise();
+    const conn=new Set([d.id]);
+    links.forEach(l=>{const s=typeof l.source==="object"?l.source.id:l.source,t=typeof l.target==="object"?l.target.id:l.target;
+      if(s===d.id)conn.add(t);if(t===d.id)conn.add(s);});
+    link.transition().duration(120)
+      .attr("stroke-opacity",l=>{const s=typeof l.source==="object"?l.source.id:l.source,t=typeof l.target==="object"?l.target.id:l.target;
+        return(s===d.id||t===d.id)?1:.02;})
+      .attr("stroke-width",l=>{const s=typeof l.source==="object"?l.source.id:l.source,t=typeof l.target==="object"?l.target.id:l.target;
+        return(s===d.id||t===d.id)?3:.3;});
+    agNodes.transition().duration(120).attr("opacity",n=>conn.has(n.id)?1:.06);
+    ucNodes.transition().duration(120).attr("opacity",n=>conn.has(n.id)?.8:.06);
+    sysNodes.transition().duration(120).attr("opacity",n=>conn.has(n.id)?1:.06);
+    // Raise the parent UC so it stays visible
+    ucNodes.filter(n=>conn.has(n.id)).raise();
+    const a=d.agent;
+    tt.innerHTML=`<div class="tt-fn" style="color:${FC[a.fn]}">${a.fn} › ${ucNm(a.uc)}</div>
+      <div class="tt-nm">${a.nm}</div><div class="tt-id" style="color:${FC[a.fn]}99">${a.id}</div><div class="tt-sep"></div>
+      ${[["Role",a.rl],["Capability",a.cp],["Model",a.md],["Provider",a.pv],["Trigger",a.tr],["Autonomy",a.au],["HITL",a.hl],["Sensitivity",a.se],["Cost/Call","$"+a.co.toFixed(2)],["Reuse",a.re+"/5"]].map(([k,v])=>`<div class="tt-row"><span class="k">${k}</span><span class="v">${v}</span></div>`).join("")}`;
+    tt.classList.add("show");
+  }).on("mouseout",function(){
+    if(activeIns)return;
+    link.transition().duration(150).attr("stroke-opacity",d=>d.type==="shared"?.7:d.type==="pipeline"?.5:d.type==="orch"?.15:d.type==="belongs"?.15:.12)
+      .attr("stroke-width",d=>d.type==="shared"?2:d.type==="pipeline"?1.5:d.type==="orch"?.8:d.type==="belongs"?.6:.5);
+    agNodes.transition().duration(150).attr("opacity",1);
+    ucNodes.transition().duration(150).attr("opacity",1);
+    sysNodes.transition().duration(150).attr("opacity",1);
+    tt.classList.remove("show");
+  }).on("click",function(e,d){
+    const a=d.agent;if(!a)return;
+    const opps=orchOpps(a);
+    const typeLabel={pipeline:"Data Flow",reuse:"Consolidate",coord:"Coordinate",govern:"Governance",hitl:"Shared Review"};
+    const oppsHtml=opps.length?opps.map(o=>
+      `<div class="orch-item">
+        <div class="orch-name"><span class="orch-type ${o.type}">${typeLabel[o.type]||o.type}</span>${o.nm}</div>
+        <div class="orch-meta" style="color:${FC[o.fn]||'#64748b'}">${o.fn} › ${ucNm(o.uc)}</div>
+        <div class="orch-value">${o.value}</div>
+        <div class="orch-impact">↗ ${o.impact}</div>
+      </div>`).join(""):`<div class="orch-empty">No potential connections identified</div>`;
+    det.innerHTML=`<button class="close-btn" onclick="document.getElementById('detail').classList.remove('show')">✕</button>
+      <div class="det-fn" style="color:${FC[a.fn]}">${a.fn} › ${ucNm(a.uc)}</div>
+      <div class="det-nm">${a.nm}</div>
+      <div class="det-id" style="color:${FC[a.fn]}99">${a.id}</div>
+      <div class="tt-sep"></div>
+      ${[["Role",a.rl],["Autonomy",a.au],["Capability",a.cp],["Trigger",a.tr],["AI Model",a.md],["Provider",a.pv],["HITL",a.hl],["Sensitivity",a.se],["Cost/Call","$"+a.co.toFixed(2)],["Reuse Score",a.re+"/5"],["Shared With",a.sh||"—"]].map(([k,v])=>`<div class="tt-row"><span class="k">${k}</span><span class="v">${v}</span></div>`).join("")}
+      <div class="orch-sec">
+        <div class="orch-title">Potential Orchestration Opportunities (${opps.length})</div>
+        ${oppsHtml}
+      </div>`;
+    det.classList.add("show");tt.classList.remove("show");
+  }).on("dblclick",function(e,d){
+    e.stopPropagation();
+    if(anchorId===d.id){anchorId=null;d.fx=null;d.fy=null;}
+    else{
+      if(anchorId){const old=nodes.find(n=>n.id===anchorId);if(old){old.fx=null;old.fy=null;}}
+      anchorId=d.id;d.fx=d.x;d.fy=d.y;
+    }
+    updateAnchorUI();render();
+  });
+
+  document.getElementById("stats").innerHTML=[
+    [fa.length,"Agents"],[ucs.length,"Use Cases"],[U(fa.map(a=>a.cp)).length,"Capabilities"],
+    [fa.filter(a=>a.hl==="Yes").length,"HITL"],[fa.filter(a=>a.sh).length,"Shared"]
+  ].map(([n,l])=>`<div class="st"><div class="st-n">${n}</div><div class="st-l">${l}</div></div>`).join("");
+
+  let tickCount=0;
+  sim.on("tick",()=>{
+    link.attr("x1",d=>d.source.x).attr("y1",d=>d.source.y).attr("x2",d=>d.target.x).attr("y2",d=>d.target.y);
+    sysNodes.attr("transform",d=>`translate(${d.x},${d.y})`);
+    agNodes.attr("transform",d=>`translate(${d.x},${d.y})`);
+    ucNodes.attr("transform",d=>`translate(${d.x},${d.y})`);
+    tickCount++;
+    // After sim stabilizes: compute function centroids and add labels, zoom to fit
+    if(tickCount===90){
+      // Compute function centroids from actual node positions
+      const fnNodes={};
+      nodes.filter(d=>d.type==="usecase"||d.type==="agent").forEach(d=>{
+        const zfn=d.zoneFn||d.fn;
+        if(!zfn)return;if(!fnNodes[zfn])fnNodes[zfn]={sx:0,sy:0,minY:Infinity,n:0};
+        fnNodes[zfn].sx+=d.x;fnNodes[zfn].sy+=d.y;fnNodes[zfn].n++;
+        if(d.y<fnNodes[zfn].minY)fnNodes[zfn].minY=d.y;
+      });
+      // Remove old labels and redraw
+      zoneG.selectAll("*").remove();
+      Object.entries(fnNodes).forEach(([fn,d])=>{
+        if(d.n===0)return;
+        const cx2=d.sx/d.n,topY=d.minY-40;
+        const c=FC[fn]||"#64748b";
+        zoneG.append("text").attr("class","fn-label")
+          .attr("x",cx2).attr("y",topY).attr("text-anchor","middle")
+          .attr("fill",c).attr("fill-opacity",.9)
+          .attr("font-size","28px").attr("font-weight","800").attr("letter-spacing",".06em")
+          .attr("opacity",currentZoomScale<0.7?1:0)
+          .text(fn.toUpperCase());
+        // Subtle separator line under label
+        zoneG.append("line").attr("class","fn-label")
+          .attr("x1",cx2-60).attr("y1",topY+8).attr("x2",cx2+60).attr("y2",topY+8)
+          .attr("stroke",c).attr("stroke-opacity",.15).attr("stroke-width",1);
+      });
+
+      if(isFirstRender){
+        isFirstRender=false;
+        const pad=100;let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+        nodes.forEach(n=>{if(n.x<x0)x0=n.x;if(n.y<y0)y0=n.y;if(n.x>x1)x1=n.x;if(n.y>y1)y1=n.y;});
+        const bw=x1-x0+pad*2,bh=y1-y0+pad*2;
+        const scale=Math.min(W/bw,H/bh,.48);
+        const tx=W/2-(x0+x1)/2*scale,ty=H/2-(y0+y1)/2*scale;
+        const t=d3.zoomIdentity.translate(tx,ty).scale(scale);
+        currentZoomScale=scale;
+        svg.transition().duration(900).call(zoomBehavior.transform,t);
+      }
+    }
+  });
+}
+
+// ═══════ COLOR MODE ═══════
+const vmCycle=["function","capability","model","role"];
+let vmIdx=0;
+document.addEventListener("keydown",e=>{
+  if(e.key==="c"||e.key==="C"){vmIdx=(vmIdx+1)%vmCycle.length;vm=vmCycle[vmIdx];render();}
+});
+
+// ═══════ INIT ═══════
+buildEdges();buildLegend();buildFilters();
+// Connections toggle
+document.getElementById("conn-toggle").onclick=()=>{
+  const body=document.getElementById("conn-body"),chev=document.getElementById("conn-chev");
+  body.classList.toggle("open");
+  chev.style.transform=body.classList.contains("open")?"rotate(180deg)":"";
+};
+document.getElementById("search").addEventListener("input",e=>{sq=e.target.value.toLowerCase();render();});
+document.getElementById("svg").addEventListener("click",e=>{if(e.target.tagName==="svg")document.getElementById("detail").classList.remove("show");});
+window.addEventListener("resize",()=>render());
+render();
+</script>
+</body>
+</html>
